@@ -11,7 +11,18 @@
 > **Path note:** all `C:\Users\Faizze-PI\...` paths assume the same Windows
 > username on the new machine — substitute `%USERPROFILE%` / the new username
 > otherwise. The disabled `filesystem` MCP command embeds this path and must be
-> edited if it is ever enabled.
+> edited if it is ever enabled. Absolute non-user paths (e.g.
+> `C:\Program Files\Freefall\…` in §8) must likewise be adjusted if a tool
+> installs elsewhere.
+>
+> **Definition of done:** the §9 checklist fully worked through **and** the
+> acceptance test at the end of §9 passing (7 plugins, 4 MCPs, commands,
+> subagents, skills, cc-safety-net probe).
+>
+> **If a step fails:** all configs here are idempotent — safe to re-apply.
+> Check that Node/`npx`/`pwsh`/git are on PATH (§8), verify expected
+> versions/hashes against `~\.config\opencode\batch2-verification.txt`, fix
+> the cause, then resume from the failed checklist line.
 >
 > **Secrets policy:** No secrets are printed in this document. Steps marked
 > 🔒 **[COPY FILE]** must be transferred by direct file copy (USB, sync folder,
@@ -24,7 +35,7 @@
 | Layer | Location | Status |
 |---|---|---|
 | OpenCode binary | `C:\Users\Faizze-PI\scoop\shims\opencode.exe` (Scoop app `opencode`, v2.6.3) | reinstall via `scoop install opencode` |
-| Global config + siblings | `~\.config\opencode\` — `opencode.jsonc`, `AGENTS.md`, `tui.json`, `.gitignore`, `opencode-mem.jsonc`, `package.json` (§2.1) | full content below |
+| Global config + siblings | `~\.config\opencode\` — `opencode.jsonc`, `tui.json`, `.gitignore`, `opencode-mem.jsonc`, `package.json` (§2.1) | full content below |
 | Global rules | `~\.config\opencode\AGENTS.md` | full content below |
 | Project config (cwd = home) | `~\opencode.json` | full content below |
 | Project rules | `~\AGENTS.md` | full content below |
@@ -39,7 +50,7 @@
 | Project skills | `~\.opencode\skills\` (design-system) | copy folder |
 | Shared skills | `~\.agents\skills\` → junction to `D:\mimocode\.agents\skills` (52 skills) | copy folder |
 | Plugin skills | shipped inside oh-my-opencode-slim, superpowers + context7 plugins | auto-redownloaded |
-| External tools | Plannotator, Sculta, Freefall, OCR CLI (§8) | reinstall (§8) |
+| External tools | Plannotator, Sculta, Freefall, OCR CLI, Stitch (optional) (§8) | reinstall (§8) |
 | Install record | `~\.config\opencode\batch2-verification.txt` (hashes/pins, 2026-12-22) | copy file |
 | Design library | `~\.opencode\awesome-design-md\` (clone, 134 brand DESIGN.md files) | re-clone |
 | Memory plugin data | `~\.opencode-mem\data` | 🔒 [COPY FILE] |
@@ -303,10 +314,13 @@ the same path on the new machine (or delete it to force re-provisioning).
 ```
 
 > `ecc-universal` provides the `ecc*` CLI shims in `node_modules\.bin`
-> (control pane, memory-mcp, plan-canvas). `opencode-session-handoff` and
-> `superpowers` are installed as dependencies but are **not** in the `plugin`
-> array — they are available for manual/CLI use. `superpowers` installs from
-> GitHub (`obra/superpowers`), so git+ssh/https access is needed.
+> (control pane, memory-mcp, plan-canvas). `opencode-session-handoff` is
+> installed as a dependency but is **not** in the `plugin` array — available
+> for manual/CLI use. `superpowers` is loaded as a **pinned plugin** from the
+> array (§6, commit `522986d`); its `package.json` dependency (unpinned
+> `github:obra/superpowers`) exists only for manual/CLI use and may resolve a
+> different commit — pin it to `#522986dabe61efd8bee711a6ffe30df679cf6195`
+> if you want both in sync. Git+https/ssh access is needed either way.
 
 ---
 
@@ -611,10 +625,9 @@ Skills are loaded from four places. **Plugin-shipped skills need no migration**
 ### 5.3 Shared skills — copy folder `~\.agents\skills\` (52 skills)
 
 On this machine `~\.agents` is a **junction** to `D:\mimocode\.agents`
-(the MiMo runtime). For a stock OpenCode install, copy the `skills\` folder to
-`~\.agents\skills\` (or into `~\.config\opencode\skills\` — either location
-works; keeping the `~\.agents` layout preserves compatibility with this
-machine's layout):
+(the MiMo runtime). For a stock OpenCode install, copy the `skills\` folder
+to `~\.agents\skills\` — the canonical location, matching this machine's
+layout:
 
 ```
 babysit, canvas, caveman, code-documenter, create-hook, create-rule,
@@ -638,11 +651,14 @@ Sources (from skill frontmatter / lock history): `JuliusBrussee/caveman`
 `wildwasser/opencode-agents` (git-commit), `mattpocock/skills` (grill-me),
 `synapse-ai-hub/opencode-skills` (prompt-engineer), `microsoft/azure-skills`
 (microsoft-foundry), plus local originals (create-*, update-*, split-to-prs,
-statusline, sdk, shell, reverse-engineer-anything, canvas, worktree helpers).
+statusline, sdk, shell, reverse-engineer-anything, canvas, migrate-to-skills)
+— **full breakdown in the table below** (incl. Batch-2 sources: stitch-skills,
+alibaba/OCR, longbridge/nsh, plannotator).
 
 > **Do not** migrate `~\skills-lock.json` — it is stale (v1 lock listing skills
 > such as `surgical-patch`, `lean-build`, `cavecrew` that no longer exist on
-> disk). Copy the actual folders instead.
+> disk), though it does still record the `nsh` sources (see §10). Copy the
+> actual folders instead.
 
 **Skill sources** (for reinstalling from upstream if folder copy isn't possible —
 copy the folder first; sources are the fallback):
@@ -661,7 +677,7 @@ copy the folder first; sources are the fallback):
 | `nsh`, `nsh-design-guides` | `github.com/longbridge/nsh` (per `~\skills-lock.json`) |
 | `plannotator`, `plannotator-*` (4), `diagram` | `@plannotator/opencode` plugin + Plannotator CLI (§8) |
 | `icon-design`, `last30days` | **Source not recorded** — copy folder; `last30days` v5.1.2 was installed 2026-12-22 with a user-approved skills-audit bypass (Snyk CRITICAL findings noted in `batch2-verification.txt`) |
-| `create-*`, `update-*`, `split-to-prs`, `statusline`, `sdk`, `shell`, `reverse-engineer-anything`, `canvas`, `migrate-to-skills`, `design-system`, `genoffice`, `hex-annotate`, `SKILL.md` workstation profile | **Local originals** — no upstream; folder/file copy is the only route |
+| `create-*`, `update-*`, `split-to-prs`, `statusline`, `sdk`, `shell`, `stop-slop`, `reverse-engineer-anything`, `canvas`, `migrate-to-skills`, `design-system`, `genoffice`, `hex-annotate`, `SKILL.md` workstation profile | **Local originals** — no upstream; folder/file copy is the only route |
 
 ### 5.4 Plugin-shipped skills (auto-restore, listed for completeness)
 
@@ -769,9 +785,9 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 | llama-swap @ `127.0.0.1:8080` | local provider `ternary-bonsai-2.5-27b` (optional — cloud models work without it) |
 | `D:\mimocode` runtime | only if keeping the exact `~\.agents` junction layout (MiMo runtime); otherwise copy skills to a real folder |
 | Playwright browsers | headless Playwright MCP verification (`npx playwright install`) |
-| Plannotator | interactive review CLI — `%LOCALAPPDATA%\plannotator\plannotator.exe` v0.29.49 (SHA-256 in `batch2-verification.txt`); powers the 4 `plannotator-*` commands + skills |
-| Sculta | local MCP — `%LOCALAPPDATA%\sculta\bin\sculta-mcp.exe` (enabled in config) |
-| Freefall | local MCP — `C:\Program Files\Freefall\brain\python\python.exe -I -B -m freefall.cli mcp` (enabled in config) |
+| Plannotator | interactive review CLI v0.29.49 — single exe at `%LOCALAPPDATA%\plannotator\plannotator.exe`. **Install:** run the vendor install script from its GitHub releases (choices recorded in `install-flags.json`); thereafter `plannotator update` self-updates, `plannotator uninstall [--purge]` removes it. **Fallback:** copy `%LOCALAPPDATA%\plannotator\` and verify the SHA-256 in `batch2-verification.txt`. Powers the 4 `plannotator-*` commands + skills |
+| Sculta | headless 3D modeling MCP, v0.4.7 — `%LOCALAPPDATA%\sculta\bin\{sculta,sculta-mcp}.exe`. **Install source not recorded** — copy `%LOCALAPPDATA%\sculta\` (two exes, ~9 MB) |
+| Freefall | local MCP, v0.3.0 (registry uninstall entry, publisher "Freefall"). **Install:** re-run the vendor Windows installer, or copy `C:\Program Files\Freefall\` (bin + brain + cmd shims). MCP command: `C:\Program Files\Freefall\brain\python\python.exe -I -B -m freefall.cli mcp` |
 | OCR CLI | `npm install -g @alibaba-group/open-code-review` (v1.14.17) for the open-code-review skills |
 | Stitch (optional) | set `STITCH_API_KEY` env (stitch.withgoogle.com → Settings → API Keys) then flip the `stitch` MCP to `enabled: true` |
 
@@ -783,13 +799,15 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 - [ ] install toolchain first: **Node.js** (with `npx`), **PowerShell 7**,
       **Git**, **Playwright browsers** (`npx playwright install`) — required
       before any `npm`/`npx` step below
-- [ ] install external tools (§8): **Plannotator**, **Sculta**, **Freefall**,
+- [ ] install external tools (§8 — installer **or** directory-copy fallback):
+      **Plannotator**, **Sculta**, **Freefall**,
       `npm i -g @alibaba-group/open-code-review` (OCR); optional
       `STITCH_API_KEY` for the disabled stitch MCP
 - [ ] `scoop install opencode` (verify v2.6.3+)
 - [ ] Create `~\.config\opencode\` and write: `opencode.jsonc`, `AGENTS.md`,
       `tui.json`, `.gitignore`, `opencode-mem.jsonc`, `package.json`
-- [ ] copy `batch2-verification.txt` (install hashes/pins record)
+- [ ] copy `~\.config\opencode\batch2-verification.txt` (install hashes/pins
+      record)
 - [ ] 🔒 copy `service.json`
 - [ ] write `~\.omo\omo.jsonc` (OMO agent/category model routing, §2.2)
 - [ ] 🔒 copy `~\.local\share\opencode\mcp-auth.json` (or re-auth MCPs)
@@ -800,7 +818,8 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 - [ ] write `~\opencode.json` (Playwright headless) and `~\AGENTS.md`
 - [ ] copy `~\DESIGN.md`, `~\SKILL.md`
 - [ ] copy `~\.opencode\skills\design-system`; `git clone` awesome-design-md
-- [ ] copy `~\.agents\skills\` (52 skills)
+- [ ] copy `~\.agents\` — `skills\` (52 skills) + `.skill-lock.json`
+      (provenance record)
 - [ ] 🔒 copy `~\.opencode-mem\data\`
 - [ ] *(optional)* copy `~\.local\share\opencode\opencode.db*` +
       `storage\oh-my-opencode-slim\*\tui-state.json` (OpenCode stopped; §7.1)
