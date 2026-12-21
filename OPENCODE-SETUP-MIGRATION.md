@@ -32,13 +32,15 @@
 | Project npm deps | `~\.opencode\package.json` | copy + `npm install` (§6.3) |
 | Git identity | `~\.gitconfig` | optional copy (§7) |
 | Subagents | `~\.config\opencode\agents\{planner,reviewer}.md` | full content below |
-| Commands | `~\.config\opencode\commands\review.md` | full content below |
-| Plugins (5) | declared in config; cached in `~\.cache\opencode\` | auto-redownloaded |
-| MCP servers (6) | declared in global config; Playwright overridden per-project | full content below |
+| Commands | `~\.config\opencode\commands\` — `review` + 4 `plannotator-*` | full content below |
+| Plugins (7) | declared in config; cached in `~\.cache\opencode\` | auto-redownloaded |
+| MCP servers (9) | declared in global config; Playwright overridden per-project | full content below |
 | Global skills | `~\.config\opencode\skills\` (genoffice, hex-annotate) | copy folders |
 | Project skills | `~\.opencode\skills\` (design-system) | copy folder |
-| Shared skills | `~\.agents\skills\` → junction to `D:\mimocode\.agents\skills` (24 skills) | copy folder |
-| Plugin skills | shipped inside oh-my-opencode-slim + context7 plugins | auto-redownloaded |
+| Shared skills | `~\.agents\skills\` → junction to `D:\mimocode\.agents\skills` (52 skills) | copy folder |
+| Plugin skills | shipped inside oh-my-opencode-slim, superpowers + context7 plugins | auto-redownloaded |
+| External tools | Plannotator, Sculta, Freefall, OCR CLI (§8) | reinstall (§8) |
+| Install record | `~\.config\opencode\batch2-verification.txt` (hashes/pins, 2026-12-22) | copy file |
 | Design library | `~\.opencode\awesome-design-md\` (clone, 134 brand DESIGN.md files) | re-clone |
 | Memory plugin data | `~\.opencode-mem\data` | 🔒 [COPY FILE] |
 | Auth (provider keys) | `~\.local\share\opencode\auth.json` | 🔒 [COPY FILE] or `opencode auth login` |
@@ -117,7 +119,7 @@ Create the directory `C:\Users\Faizze-PI\.config\opencode\` and write this file
       "git branch": "allow",
       "git branch --*": "allow",
       "grep *": "allow",
-      "git push*": "deny",
+      "git push*": "ask",
       "git reset --hard*": "deny",
       "git clean -fd*": "deny",
       "git clean -xdf*": "deny",
@@ -146,7 +148,9 @@ Create the directory `C:\Users\Faizze-PI\.config\opencode\` and write this file
     "envsitter-guard@latest",
     "@upstash/context7-opencode",
     "cc-safety-net",
-    "oh-my-opencode-slim"
+    "oh-my-opencode-slim",
+    "superpowers@git+https://github.com/obra/superpowers.git#522986dabe61efd8bee711a6ffe30df679cf6195",
+    "@plannotator/opencode@latest"
   ],
   "mcp": {
     "filesystem": {
@@ -179,6 +183,26 @@ Create the directory `C:\Users\Faizze-PI\.config\opencode\` and write this file
       "type": "local",
       "command": ["cmd", "/c", "npx", "-y", "@playwright/mcp"],
       "enabled": false
+    },
+    "sculta": {
+      "type": "local",
+      "command": ["C:\\Users\\Faizze-PI\\AppData\\Local\\sculta\\bin\\sculta-mcp.exe"],
+      "enabled": true
+    },
+    "freefall": {
+      "type": "local",
+      "command": ["C:\\Program Files\\Freefall\\brain\\python\\python.exe", "-I", "-B", "-m", "freefall.cli", "mcp"],
+      "enabled": true
+    },
+    // Stitch MCP: set STITCH_API_KEY env var (from stitch.withgoogle.com -> Settings -> API Keys), then set enabled to true
+    "stitch": {
+      "type": "remote",
+      "url": "https://stitch.googleapis.com/mcp",
+      "enabled": false,
+      "oauth": false,
+      "headers": {
+        "X-Goog-Api-Key": "{env:STITCH_API_KEY}"
+      }
     }
   }
 }
@@ -194,8 +218,10 @@ Create the directory `C:\Users\Faizze-PI\.config\opencode\` and write this file
 - **Permissions:** edits and shell commands *ask* by default; safe git/grep
   reads auto-allowed; destructive git/`rm -rf`/`diskpart`/recursive force
   deletes denied; reads of `.env`, keys and certs denied.
-- **MCP:** only `memory` and `sequential-thinking` are enabled globally.
-  `filesystem`, `markitdown`, `github`, `playwright` are declared but disabled.
+- **MCP:** enabled globally: `memory`, `sequential-thinking`, `sculta`,
+  `freefall`. Declared but disabled: `filesystem`, `markitdown`, `github`,
+  `playwright`, `stitch` (enable `stitch` only after setting the
+  `STITCH_API_KEY` env var — see the inline comment in the config above).
   The `github` MCP needs `GITHUB_PERSONAL_ACCESS_TOKEN` set as an env var
   (currently **not set** on this machine) before enabling.
 - **cc-safety-net is live:** it blocks commands that touch sensitive paths
@@ -486,6 +512,82 @@ subtask: true
 Inspect `git diff` and report issues before committing.
 ```
 
+**`~\.config\opencode\commands\plannotator-review.md`:**
+
+```markdown
+---
+description: Open interactive code review for current changes, a directory, or a PR URL; pass --git or --gitbutler to force that provider, --base <ref> / --diff-type <type> to pin the session's opening diff (session-only, git-only)
+---
+
+Run `plannotator review $ARGUMENTS` with Bash, in the foreground, and wait for it to finish.
+
+Relay its stdout to the user. If it returns feedback or annotations, address them now. If it returns an approval, say the review passed and continue. If the session closes without feedback (the output is "Review session closed without feedback." or empty), acknowledge it in one sentence and stop. Do not begin any work: closing the session is not approval.
+
+Do not ask the user to run the command themselves.
+```
+
+**`~\.config\opencode\commands\plannotator-annotate.md`:**
+
+```markdown
+---
+description: Open interactive annotation UI for a file, folder, or URL
+---
+
+Run `plannotator annotate $ARGUMENTS` with Bash, in the foreground, and wait for it to finish.
+
+Relay its stdout to the user. If annotations come back, address them now. If the session closes without feedback (the output is empty, or a JSON object with `"decision": "dismissed"`), acknowledge it in one sentence and stop. Do not begin any work: closing the session is not approval. If the command reports that the arguments could not be resolved to a file, URL, or folder, work out which target the user meant and re-run it with that concrete path.
+
+Do not ask the user to run the command themselves.
+```
+
+**`~\.config\opencode\commands\plannotator-last.md`:**
+
+```markdown
+---
+description: Annotate the last assistant message
+---
+
+Run `plannotator last $ARGUMENTS` with Bash, in the foreground, and wait for it to finish. Send no message before running it: the command targets the latest rendered assistant response, so a preamble becomes the thing being annotated.
+
+Relay its stdout to the user and carry any returned feedback into your next response. An approval can still carry notes; treat those as guidance, not a change request. If the session closes without feedback (the output is empty, or a JSON object with `"decision": "dismissed"`), acknowledge it in one sentence and stop. Do not begin any work: closing the session is not approval.
+
+Do not ask the user to run the command themselves.
+```
+
+**`~\.config\opencode\commands\plannotator-inbox.md`:**
+
+```markdown
+---
+description: Open the Plannotator Inbox in the browser, show its address, and learn how to use the Inbox
+---
+
+Run `plannotator inbox --open` with Bash. It opens the Plannotator Inbox in the browser, starting it in the background when it is not running, prints the address and returns at once. The first time, it also turns the Inbox on and connects the agents it finds, within half a minute.
+
+If the person typed `off` or `on` after the command, run `plannotator inbox off` or `plannotator inbox on` instead, tell them the first line it prints and follow the second.
+
+Tell the user the address in one sentence; when it also says no browser opened (a remote session), pass on how it says to reach the Inbox. If it fails, tell the user what it says; `Unknown inbox option: --open` means their Plannotator is older than this command (update with `plannotator update`, or run `plannotator inbox` in a terminal).
+
+Do not ask the user to run the command themselves.
+
+## Using the Inbox
+
+The Plannotator Inbox is one window on this computer where you leave the person messages, `:::question` blocks they answer with a click, and files. They answer when they can. Nothing blocks: you send, then keep working or end your turn.
+
+- Use it for a decision truly theirs (taste, intent, money, risk, no way back: a :::question block), finished long work (short, pictures inline, files attached), or when they ask. If you can undo it, decide it yourself and say so in a line.
+- One thread per work stream, unless the person says otherwise.
+- Send with a `plannotator_inbox` tool when you have one (it can be listed with a prefix and may need loading through tool search first): `action` `send_message`, with a markdown `body`. Otherwise call `send_message` on the Inbox's MCP server, `plannotator inbox mcp`.
+- send_message's result says whether the person's reply arrives in this session by itself. When it does, do not wait or poll for it: end your turn or go on with other work. When it does not, do what the send result says.
+- A decision in the Inbox stays there: when the person writes in the chat, say what waits and link its thread, but never also ask it in the chat with a blocking question tool (AskUserQuestion or similar). Ask in the chat only about something new they raised there that needs no pictures or files, or when they ask.
+- Be proactive about Inbox updates and replies the person would want. Don't withhold important updates or decisions or batch them for later, but be succinct and high level: their attention is limited, so optimize for it. Keep the checklist (steps) current.
+- Never run `plannotator inbox` just to send: send_message starts a stopped Inbox itself, and bare `plannotator inbox` opens the window for the person.
+- Before your first send, run `plannotator inbox --help` and read it: every field, the full question syntax, and how to connect the MCP server.
+- The `plannotator` skill, where you have it, has more.
+
+## After the address
+
+This command starts no new work and resumes none: do anything else the person asked in the same message, otherwise stop there. For the rest of this session, use the Inbox as above: for a decision the person is not here to make, and to hand over long work you finished.
+```
+
 ---
 
 ## 5. Skills
@@ -506,7 +608,7 @@ Skills are loaded from four places. **Plugin-shipped skills need no migration**
 |---|---|
 | `design-system` | Enforces DESIGN.md tokens; pairs with `~\AGENTS.md` §1-2 |
 
-### 5.3 Shared skills — copy folder `~\.agents\skills\` (24 skills)
+### 5.3 Shared skills — copy folder `~\.agents\skills\` (52 skills)
 
 On this machine `~\.agents` is a **junction** to `D:\mimocode\.agents`
 (the MiMo runtime). For a stock OpenCode install, copy the `skills\` folder to
@@ -516,10 +618,18 @@ machine's layout):
 
 ```
 babysit, canvas, caveman, code-documenter, create-hook, create-rule,
-create-skill, create-subagent, frontend-design, git-commit, grill-me,
-investigate-first, microsoft-foundry, migrate-to-skills, prompt-engineer,
-reverse-engineer-anything, sdk, shell, skill-creator, split-to-prs,
-statusline, stop-slop, update-cli-config, update-cursor-settings
+create-skill, create-subagent, design-md, diagram, enhance-prompt,
+frontend-design, git-commit, grill-me, icon-design, investigate-first,
+last30days, microsoft-foundry, migrate-to-skills, nsh, nsh-design-guides,
+open-code-review, open-code-review-delegate, plannotator,
+plannotator-annotate, plannotator-inbox, plannotator-last,
+plannotator-review, prompt-engineer, react-vite-dashboard, remotion,
+reverse-engineer-anything, sdk, shadcn-ui, shell, site-md, skill-creator,
+split-to-prs, statusline, stop-slop, stitch-code-to-design,
+stitch-extract-design-md, stitch-extract-static-html,
+stitch-generate-design, stitch-loop, stitch-manage-design-system,
+stitch-react-components, stitch-react-native, stitch-upload-to-stitch,
+taste-design, update-cli-config, update-cursor-settings
 ```
 
 Sources (from skill frontmatter / lock history): `JuliusBrussee/caveman`
@@ -546,6 +656,11 @@ copy the folder first; sources are the fallback):
 | `git-commit` | `github.com/wildwasser/opencode-agents` (`.opencode/skills/git-commit`) |
 | `grill-me` | `github.com/mattpocock/skills` (`skills/productivity/grill-me`) |
 | `microsoft-foundry` | `github.com/microsoft/azure-skills` (`.github/plugins/azure-skills/skills/…`) |
+| `design-md`, `enhance-prompt`, `react-vite-dashboard`, `remotion`, `shadcn-ui`, `site-md`, `taste-design`, `stitch-*` (9) | `github.com/google-labs-code/stitch-skills` (commit `10b1e077`, per `~\.agents\.skill-lock.json`) |
+| `open-code-review`, `open-code-review-delegate` | `github.com/alibaba/open-code-review` (commit `51bf5e25`) |
+| `nsh`, `nsh-design-guides` | `github.com/longbridge/nsh` (per `~\skills-lock.json`) |
+| `plannotator`, `plannotator-*` (4), `diagram` | `@plannotator/opencode` plugin + Plannotator CLI (§8) |
+| `icon-design`, `last30days` | **Source not recorded** — copy folder; `last30days` v5.1.2 was installed 2026-12-22 with a user-approved skills-audit bypass (Snyk CRITICAL findings noted in `batch2-verification.txt`) |
 | `create-*`, `update-*`, `split-to-prs`, `statusline`, `sdk`, `shell`, `reverse-engineer-anything`, `canvas`, `migrate-to-skills`, `design-system`, `genoffice`, `hex-annotate`, `SKILL.md` workstation profile | **Local originals** — no upstream; folder/file copy is the only route |
 
 ### 5.4 Plugin-shipped skills (auto-restore, listed for completeness)
@@ -553,6 +668,13 @@ copy the folder first; sources are the fallback):
 - **oh-my-opencode-slim (11):** ai-estimates, clonedeps, codemap, deanchor,
   deepwork, oh-my-opencode-slim, reflect, simplify, step-back,
   verification-planning, worktrees
+- **superpowers (15, pinned commit `522986d`):** brainstorming,
+  diagnosing-superpowers, dispatching-parallel-agents, executing-plans,
+  finishing-a-development-branch, receiving-code-review,
+  requesting-code-review, subagent-driven-development,
+  systematic-debugging, test-driven-development, using-git-worktrees,
+  using-superpowers, verification-before-completion, writing-plans,
+  writing-skills
 - **@upstash/context7-opencode:** context7-mcp
 - **OpenCode built-ins:** browser, opencode, report
 
@@ -567,7 +689,7 @@ the hardware differs).
 
 ---
 
-## 6. Plugins (5)
+## 6. Plugins (7)
 
 Declared in `opencode.jsonc` → `"plugin"` array. OpenCode downloads them to
 `~\.cache\opencode\npm\` and `~\.cache\opencode\packages\` on first run —
@@ -580,6 +702,8 @@ Declared in `opencode.jsonc` → `"plugin"` array. OpenCode downloads them to
 | `@upstash/context7-opencode` | Context7 MCP + `context7-mcp` skill |
 | `cc-safety-net` | Blocks sensitive-path access & dangerous commands (verified active) |
 | `oh-my-opencode-slim` | Slim agent/skill/workflow layer (deepwork, reflect, worktrees, etc.) |
+| `superpowers@git+https://github.com/obra/superpowers.git#522986d…` | **Pinned** obra/superpowers workflow skills (brainstorming, TDD, plan writing, verification, `using-superpowers` meta-skill) — see §5.4 |
+| `@plannotator/opencode@latest` | Plannotator interactive review/annotation integration (CLI v0.29.49, §8) |
 
 ### 6.1 Migrate memory data 🔒 [COPY FILE]
 
@@ -645,6 +769,11 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 | llama-swap @ `127.0.0.1:8080` | local provider `ternary-bonsai-2.5-27b` (optional — cloud models work without it) |
 | `D:\mimocode` runtime | only if keeping the exact `~\.agents` junction layout (MiMo runtime); otherwise copy skills to a real folder |
 | Playwright browsers | headless Playwright MCP verification (`npx playwright install`) |
+| Plannotator | interactive review CLI — `%LOCALAPPDATA%\plannotator\plannotator.exe` v0.29.49 (SHA-256 in `batch2-verification.txt`); powers the 4 `plannotator-*` commands + skills |
+| Sculta | local MCP — `%LOCALAPPDATA%\sculta\bin\sculta-mcp.exe` (enabled in config) |
+| Freefall | local MCP — `C:\Program Files\Freefall\brain\python\python.exe -I -B -m freefall.cli mcp` (enabled in config) |
+| OCR CLI | `npm install -g @alibaba-group/open-code-review` (v1.14.17) for the open-code-review skills |
+| Stitch (optional) | set `STITCH_API_KEY` env (stitch.withgoogle.com → Settings → API Keys) then flip the `stitch` MCP to `enabled: true` |
 
 ---
 
@@ -654,36 +783,44 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 - [ ] install toolchain first: **Node.js** (with `npx`), **PowerShell 7**,
       **Git**, **Playwright browsers** (`npx playwright install`) — required
       before any `npm`/`npx` step below
+- [ ] install external tools (§8): **Plannotator**, **Sculta**, **Freefall**,
+      `npm i -g @alibaba-group/open-code-review` (OCR); optional
+      `STITCH_API_KEY` for the disabled stitch MCP
 - [ ] `scoop install opencode` (verify v2.6.3+)
 - [ ] Create `~\.config\opencode\` and write: `opencode.jsonc`, `AGENTS.md`,
       `tui.json`, `.gitignore`, `opencode-mem.jsonc`, `package.json`
+- [ ] copy `batch2-verification.txt` (install hashes/pins record)
 - [ ] 🔒 copy `service.json`
 - [ ] write `~\.omo\omo.jsonc` (OMO agent/category model routing, §2.2)
 - [ ] 🔒 copy `~\.local\share\opencode\mcp-auth.json` (or re-auth MCPs)
-- [ ] copy `agents\planner.md`, `agents\reviewer.md`, `commands\review.md`
+- [ ] copy `agents\*` and `commands\*` (`review` + 4 `plannotator-*` commands)
 - [ ] copy `skills\genoffice`, `skills\hex-annotate` into `~\.config\opencode\skills\`
 - [ ] run `npm install` in `~\.config\opencode\`
 - [ ] copy `~\.opencode\package.json`; run `npm install` in `~\.opencode\` (§6.3)
 - [ ] write `~\opencode.json` (Playwright headless) and `~\AGENTS.md`
 - [ ] copy `~\DESIGN.md`, `~\SKILL.md`
 - [ ] copy `~\.opencode\skills\design-system`; `git clone` awesome-design-md
-- [ ] copy `~\.agents\skills\` (24 skills)
+- [ ] copy `~\.agents\skills\` (52 skills)
 - [ ] 🔒 copy `~\.opencode-mem\data\`
 - [ ] *(optional)* copy `~\.local\share\opencode\opencode.db*` +
       `storage\oh-my-opencode-slim\*\tui-state.json` (OpenCode stopped; §7.1)
 - [ ] 🔒 copy `~\.local\share\opencode\auth.json` **or** `opencode auth login`
 - [ ] 🔒 copy `~\.env`; set `GITHUB_PERSONAL_ACCESS_TOKEN` if enabling github MCP
 - [ ] copy `~\.gitconfig` (optional — same git identity, §7)
-- [ ] start `opencode`, confirm: 5 plugins load, 2 MCP servers enabled
-      (memory, sequential-thinking) + project Playwright, `/review` command,
-      planner/reviewer subagents, skills visible, cc-safety-net blocks a
-      sensitive-path probe
+- [ ] start `opencode`, confirm: 7 plugins load, 4 MCP servers enabled
+      (memory, sequential-thinking, sculta, freefall) + project Playwright,
+      `/review` + `/plannotator-*` commands, planner/reviewer subagents,
+      skills visible, cc-safety-net blocks a sensitive-path probe
 
 ---
 
 ## 10. Known quirks / leftovers (do NOT migrate)
 
-- `~\skills-lock.json` — stale v1 lock (references skills deleted from disk).
+- `~\skills-lock.json` — partially stale v1 lock: it now records `nsh` /
+  `nsh-design-guides` sources but still lists skills deleted from disk
+  (`surgical-patch`, `lean-build`, `cavecrew`, …). The authoritative skill
+  records are `~\.agents\.skill-lock.json` (v3: stitch/OCR/azure sources)
+  plus §5.3 above — copy folders, don't reinstall from this lock.
 - `~\.opencode-supermemory.log` — leftover from a previous supermemory setup.
 - `~\opencode-backup-20261209-183521\` — old manual backup (`config\` +
   `opencode.db.bak` ≈ 2 GB); archival only.
@@ -692,4 +829,6 @@ Contains 134 brand `DESIGN.md` files under `design-md\`.
 - `~\.config\opencode\tui.json` has an empty `plugin` array (plugins are
   global-config-driven, not TUI-driven — intentional).
 
-*Generated 2026-12-18 from the live configuration of this machine.*
+*Generated 2026-12-18 from the live configuration of this machine; updated
+2026-12-22 after the Batch-2 installs (superpowers, Plannotator, stitch
+skills, Sculta, Freefall, OCR CLI, 52 shared skills).*
